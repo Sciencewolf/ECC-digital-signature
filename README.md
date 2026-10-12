@@ -34,17 +34,23 @@ Example output:
 
 ```
 Curve      : NIST P-256  (y^2 = x^3 + ax + b mod p)
-Message    : This document was signed with ECC.
+Message    : Hello World!
 
 Private key d : d3357d5eda1ae0a10f3260f1d1a74671c7e598cc9c5ad10047f121b0c1a4d814
-Public key  Q : 67f8328c0ce9ae2344bb30b8f3e8bb678c1ec768fbc4ab96142a5203aba45c6d
-                6ab22b83668161d4c9aa5f4b51e0b195361f037621644443bef639f4227e1210
+Public key  Q : 67f8328c0ce9ae2344bb30b8f3e8bb678c1ec768fbc4ab96142a5203aba45c6d6ab22b83668161d4c9aa5f4b51e0b195361f037621644443bef639f4227e1210
+Address       : <first 20 bytes of SHA-256(Q), 40 hex characters>
 
 Signature r : 38ebf8754cec638b0e355fd87030e56c628559ba174d7e7c80d314b10c328779
 Signature s : 701308b55b7fce6a4017c9ad160e5cadea7ff061e234ac771397dc9064f1fc09
 
 Verify original message : True
 Verify altered message  : False
+
+--- Transactions ---
+Alice -> Bob 50, signed by Alice   : (True, 'accepted')
+Same signature, amount changed     : (False, 'invalid signature')
+Mallory signs as Alice             : (False, 'invalid signature')
+Replay of Alice's first transaction: (False, 'replayed transaction (nonce already used)')
 ```
 
 The final two lines are the point of the program: the signature is accepted for
@@ -60,8 +66,9 @@ the message that was signed, and rejected for anything else.
 python main.py keygen
 ```
 
-Outputs a private key (64 hex characters) and a public key (128 hex characters,
-the x and y coordinates of the point Q concatenated). The private key must be
+Outputs a private key (64 hex characters), a public key (128 hex characters,
+the x and y coordinates of the point Q concatenated) and the address derived
+from it. The private key must be
 kept secret; the public key is what a verifier needs.
 
 ### Sign a message
@@ -80,7 +87,8 @@ python main.py verify --pub <public-key-hex> --msg "Pay 500 EUR to Bob" --sig <s
 ```
 
 Prints `VALID` or `INVALID`, and exits with status 0 or 1 respectively so it can
-be used in scripts.
+be used in scripts. Malformed keys or signatures print an `error:` message and
+also exit with status 1.
 
 Changing a single character of the message invalidates the signature.
 
@@ -170,6 +178,19 @@ The verifier therefore reconstructs exactly the point k*G that the signer
 computed, without ever learning k or d. Its x-coordinate reduced mod n is r, so
 the test succeeds. Only someone holding the private key could have produced a
 value of s that makes the arithmetic land on that point.
+---
+
+## Addresses, transactions and nodes
+
+- **Address**: `address_of(Q)` is the first 20 bytes of SHA-256 of the public
+  key, so the public key is never needed to name an account.
+- **Transaction**: `Transaction(sender_pub, recipient, amount, nonce)` is signed
+  by the sender with their private key (`tx.sign(d)`). The signature covers all
+  fields, so changing the amount or the recipient invalidates it.
+- **Node**: `Node.accept(tx)` verifies the signature with the sender's public key
+  before accepting the transaction. It rejects invalid signatures, invalid
+  amounts and replays (the same sender and nonce used twice).
+
 ---
 
 ## Relationship to the course material
