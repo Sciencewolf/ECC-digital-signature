@@ -111,22 +111,31 @@ y^2 = x^3 + a*x + b   (mod p)
 together with a special element O, the point at infinity, which acts as the
 identity. In the code O is represented by `None`.
 
+`check_curve_parameters()` runs when the module is loaded. It requires p > 3
+and `4a^3 + 27b^2 != 0 (mod p)`, otherwise the curve would be singular and not
+form a group. `on_curve(P)` checks a point by evaluating the curve equation
+with its coordinates.
+
+`point_double(P)` computes 2P. The slope comes from the tangent line,
+`lam = (3*x1^2 + a) / (2*y1)`, and the result is `x3 = lam^2 - 2*x1`,
+`y3 = lam*(x1 - x3) - y1`. If y1 = 0 the tangent is vertical and 2P = O;
+also 2O = O.
+
 `point_add(P, Q)` implements the group operation and handles four cases:
 
 1. Either operand is O, in which case the other is returned.
 2. Q is the negative of P (same x, opposite y), giving O.
-3. P equals Q, where the slope comes from the tangent line,
-   `lam = (3*x1^2 + a) / (2*y1)`.
+3. P equals Q: this is a doubling, handed to `point_double`.
 4. The general case, where the slope comes from the secant line,
-   `lam = (y2 - y1) / (x2 - x1)`.
-
-In the last two cases the result is
-`x3 = lam^2 - x1 - x2` and `y3 = lam*(x1 - x3) - y1`.
+   `lam = (y2 - y1) / (x2 - x1)`, and the result is
+   `x3 = lam^2 - x1 - x2`, `y3 = lam*(x1 - x3) - y1`.
 
 Division is modular: `pow(x, -1, p)` computes the multiplicative inverse
 of x modulo p, which exists because p is prime.
 
-`scalar_mul(k, P)` computes k*P using double-and-add, reducing roughly 2^256
+`scalar_mul(k, P)` computes k*P using double-and-add (R = O, A = P; while
+k > 0: if k is odd R = R + A; A = 2A; k = k // 2), so 0P = O, 1P = P and
+kO = O. This reduces roughly 2^256
 additions to about 256. Computing Q = d*G is fast, while recovering d from Q is
 the elliptic curve discrete logarithm problem and is believed to be
 intractable — this asymmetry is the basis of the scheme's security.

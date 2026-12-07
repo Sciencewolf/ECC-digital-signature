@@ -27,6 +27,31 @@ n  = 0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551
 G  = (Gx, Gy)
 
 
+def check_curve_parameters():
+    """p > 3 and 4a^3 + 27b^2 != 0 (mod p), otherwise the curve is singular."""
+    if p <= 3:
+        raise ValueError("p must be a prime greater than 3")
+    if (4 * a ** 3 + 27 * b ** 2) % p == 0:
+        raise ValueError("singular curve: 4a^3 + 27b^2 = 0 (mod p)")
+    if not on_curve(G):
+        raise ValueError("generator point is not on the curve")
+
+
+def point_double(P):
+    """2P. If y = 0 the tangent is vertical and 2P = O; also 2O = O."""
+    if P is None:
+        return None
+
+    x1, y1 = P
+    if y1 % p == 0:
+        return None
+
+    lam = (3 * x1 * x1 + a) * pow(2 * y1, -1, p) % p
+    x3 = (lam * lam - 2 * x1) % p
+    y3 = (lam * (x1 - x3) - y1) % p
+    return (x3, y3)
+
+
 def point_add(P, Q):
     if P is None:
         return Q
@@ -40,9 +65,9 @@ def point_add(P, Q):
         return None
 
     if P == Q:
-        lam = (3 * x1 * x1 + a) * pow(2 * y1, -1, p) % p
-    else:
-        lam = (y2 - y1) * pow(x2 - x1, -1, p) % p
+        return point_double(P)
+
+    lam = (y2 - y1) * pow(x2 - x1, -1, p) % p
 
     x3 = (lam * lam - x1 - x2) % p
     y3 = (lam * (x1 - x3) - y1) % p
@@ -50,18 +75,23 @@ def point_add(P, Q):
 
 
 def scalar_mul(k, P):
-    result = None
+    """Double-and-add: R = O, A = P; while k > 0: if k is odd R += A; A = 2A; k //= 2."""
+    R = None
+    A = P
     while k > 0:
         if k & 1:
-            result = point_add(result, P)
-        P = point_add(P, P)
+            R = point_add(R, A)
+        A = point_double(A)
         k >>= 1
-    return result
+    return R
 
 
 def on_curve(P):
+    """Evaluate the curve equation with the point's coordinates."""
+    if P is None:
+        return True
     x, y = P
-    return (y * y - (x * x * x + a * x + b)) % p == 0
+    return 0 <= x < p and 0 <= y < p and (y * y - (x * x * x + a * x + b)) % p == 0
 
 
 def hash_message(msg):
@@ -69,7 +99,7 @@ def hash_message(msg):
 
 
 def generate_keys():
-    d = secrets.randbelow(n - 2) + 1
+    d = secrets.randbelow(n - 1) + 1          # d in {1, ..., n-1}
     Q = scalar_mul(d, G)
     return d, Q
 
@@ -78,7 +108,7 @@ def generate_keys():
 def sign(d, msg):
     z = hash_message(msg)
     while True:
-        k = secrets.randbelow(n - 2) + 1
+        k = secrets.randbelow(n - 1) + 1
         x1, _ = scalar_mul(k, G)
         r = x1 % n
 
@@ -121,7 +151,7 @@ def key_to_hex(Q):
 def key_from_hex(text):
     _check_hex(text, 128, "public key")
     Q = (int(text[:64], 16), int(text[64:], 16))
-    if not (Q[0] < p and Q[1] < p and on_curve(Q)):
+    if not on_curve(Q):
         raise ValueError("invalid public key: point is not on the curve")
 
     return Q
@@ -296,6 +326,8 @@ def main():
     except ValueError as e:
         sys.exit(f"error: {e}")
 
+
+check_curve_parameters()
 
 if __name__ == "__main__":
     main()
